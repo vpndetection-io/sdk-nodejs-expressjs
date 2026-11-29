@@ -45,7 +45,7 @@
         "node": ">=22"
     },
     "dependencies": {
-        "vpndetection": "^5.24.0"
+        "vpndetection": "^6.0.0"
     },
     "peerDependencies": {
         "express": ">=4.18"
