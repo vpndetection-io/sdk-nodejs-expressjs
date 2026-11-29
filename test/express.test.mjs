@@ -193,6 +193,37 @@ test('onMissingField: throw reaches the express error handler', async () => {
     assert.match(res.body.message, /does not include/);
 });
 
+// A free key past its organization's full answers for the day gets the basics, with no is_vpn. The middleware
+// attaches the answer, whose isVpn reads false, and a condition on it never matches: it is a plan gap, reported
+// under onMissingField and a 500 under 'throw', where a lookup refusing the answer fails open with no verdict.
+test('an answer without is_vpn is attached and read as a plan gap for a condition on it', async () => {
+    const basics = { is_relay: false, is_tor: false, trial_expired: true };
+    const warnings = [];
+    const warn = stubClient(basics);
+    const call = await serve((app) => app.use(vpndetection({
+        client: warn.client, ipSelector: fixedIp, blockCondition: { isVpn: true }, onWarn: (m) => warnings.push(m),
+    })));
+    const res = await call();
+    assert.equal(res.status, 200);
+    assert.equal(res.body.error, null);
+    assert.equal(res.body.attached, true);
+    assert.equal(res.body.isVpn, false);
+    assert.equal(warnings.filter((m) => /blockCondition names isVpn,/.test(m)).length, 1, warnings.join('; '));
+
+    const strict = stubClient(basics);
+    const throwing = await serve((app) => {
+        app.use(vpndetection({
+            client: strict.client, ipSelector: fixedIp, blockCondition: { isVpn: true }, onMissingField: 'throw',
+        }));
+        app.use((err, _req, res, _next) => {
+            res.status(500).json({ message: err.message });
+        });
+    });
+    const failed = await throwing();
+    assert.equal(failed.status, 500);
+    assert.match(failed.body.message, /blockCondition names isVpn,/);
+});
+
 // The test that matters. Every other assertion here would pass whether or not
 // the selector is right, because a direct connection has nothing to confuse.
 test('a forged X-Forwarded-For is ignored by default and honoured only on request', async () => {
