@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.3 are described by their release commits.
 
+## 2.1.7 - 2026-11-29
+
+### Features
+
+- Require vpndetection 5.24.0: a free key's answer without is_vpn is read ([`5e3bd22`](https://github.com/vpndetection-io/sdk-nodejs-expressjs/commit/5e3bd223db49af94a93e28d5121eeae5852dd682))
+
+### Fixes
+
+- README: the free plan, and what a free key's answers hold ([`a743d22`](https://github.com/vpndetection-io/sdk-nodejs-expressjs/commit/a743d22ea1f6d14f439a007b7dbb466cc912f7cd))
+
 ## 2.1.6 - 2026-11-28
 
 ### Fixes
