@@ -34,7 +34,9 @@ export interface Options extends MiddlewareOptions<Request> {
  *
  * A lookup that fails - network, quota, an outage of ours - lets the request
  * through and records why on `req.vpndetection.error`, unless you set
- * `failClosed`.
+ * `failClosed`. A key past its organization's allowance is one: the client raises
+ * `quota_exceeded`, no answer is attached and no condition is evaluated, and it is
+ * logged at error level (`onError`) at most once a minute.
  */
 export function vpndetection(options: Options = {}): RequestHandler {
     const core = createCore<Request>(options, defaultIpSelector, selectors.userAgentSelector);

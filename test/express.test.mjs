@@ -193,11 +193,11 @@ test('onMissingField: throw reaches the express error handler', async () => {
     assert.match(res.body.message, /does not include/);
 });
 
-// A free key past its organization's full answers for the day gets the basics, with no is_vpn. The middleware
-// attaches the answer, whose isVpn reads false, and a condition on it never matches: it is a plan gap, reported
-// under onMissingField and a 500 under 'throw', where a lookup refusing the answer fails open with no verdict.
+// An answer without is_vpn reads it absent. The middleware attaches it, and a condition on it never matches:
+// it is a plan gap, reported under onMissingField and a 500 under 'throw'. The API leaves is_vpn out of the
+// basics a capped key gets, which raise before they reach the middleware (the next test).
 test('an answer without is_vpn is attached and read as a plan gap for a condition on it', async () => {
-    const basics = { is_relay: false, is_tor: false, trial_expired: true };
+    const basics = { is_relay: false, is_tor: false };
     const warnings = [];
     const warn = stubClient(basics);
     const call = await serve((app) => app.use(vpndetection({
@@ -207,7 +207,7 @@ test('an answer without is_vpn is attached and read as a plan gap for a conditio
     assert.equal(res.status, 200);
     assert.equal(res.body.error, null);
     assert.equal(res.body.attached, true);
-    assert.equal(res.body.isVpn, false);
+    assert.equal(res.body.isVpn, null, 'absent, never false');
     assert.equal(warnings.filter((m) => /blockCondition names isVpn,/.test(m)).length, 1, warnings.join('; '));
 
     const strict = stubClient(basics);
@@ -222,6 +222,47 @@ test('an answer without is_vpn is attached and read as a plan gap for a conditio
     const failed = await throwing();
     assert.equal(failed.status, 500);
     assert.match(failed.body.message, /blockCondition names isVpn,/);
+});
+
+// A capped lookup is a failed one: the base client raises quota_exceeded, so the request passes with no answer
+// attached and no condition evaluated, failClosed refuses it, and the error log names quota_exceeded, once.
+test('a capped lookup fails open with no answer, fails closed on request, and logs once', async () => {
+    const capped = { is_relay: false, is_tor: false, cap_reached: true };
+    const logs = [];
+    const warnings = [];
+    const open = stubClient(capped);
+    const call = await serve((app) => app.use(vpndetection({
+        client: open.client, ipSelector: fixedIp, blockCondition: { isVpn: true },
+        onError: (m) => logs.push(m), onWarn: (m) => warnings.push(m),
+    })));
+    for (let i = 0; i < 3; i++) {
+        const res = await call();
+        assert.equal(res.status, 200, 'fails open');
+        assert.equal(res.body.error, 'quota_exceeded');
+        assert.equal(res.body.isVpn, null, 'no answer is attached');
+    }
+    assert.equal(logs.length, 1, logs.join('; '));
+    assert.match(logs[0], /quota_exceeded/);
+    assert.deepEqual(warnings, [], 'no condition was evaluated');
+
+    const closedLogs = [];
+    const closed = stubClient(capped);
+    const refuse = await serve((app) => app.use(vpndetection({
+        client: closed.client, ipSelector: fixedIp, blockCondition: { isVpn: true }, failClosed: true,
+        onError: (m) => closedLogs.push(m),
+    })));
+    assert.equal((await refuse()).status, 403, 'failClosed refuses it');
+    assert.equal(closedLogs.length, 1);
+
+    const full = stubClient({ is_vpn: false, cap_reached: false });
+    const quiet = [];
+    const fine = await serve((app) => app.use(vpndetection({
+        client: full.client, ipSelector: fixedIp, blockCondition: { isVpn: true }, onError: (m) => quiet.push(m),
+    })));
+    const ok = await fine();
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.error, null);
+    assert.deepEqual(quiet, [], 'an uncapped request logs nothing');
 });
 
 // The test that matters. Every other assertion here would pass whether or not

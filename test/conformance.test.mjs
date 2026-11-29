@@ -73,7 +73,8 @@ for (const c of data.middleware.conditions) {
             const { lookup } = await res.json();
             assert.equal(lookup?.ip, ip, c.why);
             assert.equal(lookup.result?.ip, ip, c.why);
-            assert.equal(lookup.result.isVpn, c.body?.is_vpn ?? false, c.why);
+            // A bogon is answered locally with every flag false; a served answer reads is_vpn as sent, absent when not.
+            assert.equal(lookup.result.isVpn, c.bogon === undefined ? c.body.is_vpn : false, c.why);
             assert.equal(lookup.blocked, false, c.why);
         }
         const missing = c.expect.missing.map((m) => MEMBER[m] ?? m);
@@ -94,6 +95,41 @@ for (const c of data.middleware.invalidConditions) {
         );
     });
 }
+
+// A capped lookup is a failed one: nothing is attached but the error and no condition is evaluated, so it
+// passes (failClosed refuses it), and it is logged at error level, naming quota_exceeded, once a minute.
+test('corpus: a capped lookup is a failed lookup', async () => {
+    const c = data.middleware.capped;
+    const capped = () => new VPNDetection({
+        cache: false, retries: 0, apiKey: 'key',
+        fetch: async () => new Response(JSON.stringify(c.body), {
+            status: 200, headers: { 'content-type': 'application/json' },
+        }),
+    });
+    const logs = [];
+    const warnings = [];
+    const open = await serve({
+        client: capped(), ipSelector: () => c.body.ip, blockCondition: toIdiom(c.condition),
+        onError: (m) => logs.push(m), onWarn: (m) => warnings.push(m),
+    });
+    for (let i = 0; i < 4; i++) {
+        const res = await fetch(open);
+        assert.equal(res.status === 200, c.expect.failOpen.passes, c.why);
+        const { lookup } = await res.json();
+        assert.equal(lookup?.result !== undefined, c.expect.failOpen.attached, c.why);
+        assert.equal(lookup?.error?.kind, 'quota_exceeded', c.why);
+        assert.equal(lookup?.blocked, false, c.why);
+    }
+    assert.equal(logs.length, 1, `one log a minute, not one per request: ${logs.join('; ')}`);
+    assert.match(logs[0], new RegExp(c.expect.log.names), c.why);
+    assert.deepEqual(warnings, [], 'no condition was evaluated, so no plan gap is reported');
+
+    const closed = await serve({
+        client: capped(), ipSelector: () => c.body.ip, blockCondition: toIdiom(c.condition), failClosed: true,
+        onError: () => {},
+    });
+    assert.equal((await fetch(closed)).status === 200, c.expect.failClosed.passes, c.why);
+});
 
 test('the corpus is the one emitted for this repo', () => {
     assert.ok(data.middleware.conditions.length > 0, 'no middleware corpus - run emit.mjs');
