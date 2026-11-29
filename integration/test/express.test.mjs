@@ -37,6 +37,7 @@ async function serve(options) {
             ip: req.vpndetection?.ip ?? null,
             error: req.vpndetection?.error?.kind ?? null,
             members: Object.keys(req.vpndetection?.result?.raw ?? {}).sort(),
+            trialExpired: req.vpndetection?.result?.raw?.trial_expired ?? null,
         });
     });
     const server = await new Promise((resolve) => {
@@ -57,7 +58,10 @@ for (const rung of RUNGS) {
         assert.equal(res.status, 200, 'enrichment alone must never refuse a request');
         assert.equal(res.body.error, null, `lookup failed: ${res.body.error}`);
         assert.equal(res.body.ip, VPN_IP);
-        assert.ok(res.body.members.includes('is_vpn'), 'is_vpn is on every plan');
+        // Every answer carries is_vpn but a free key's past its organization's full answers for the day,
+        // which says so with trial_expired.
+        assert.equal(res.body.members.includes('is_vpn'), res.body.trialExpired !== true,
+            'is_vpn is served unless trial_expired is true');
     });
 }
 
