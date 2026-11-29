@@ -37,7 +37,7 @@ async function serve(options) {
             ip: req.vpndetection?.ip ?? null,
             error: req.vpndetection?.error?.kind ?? null,
             members: Object.keys(req.vpndetection?.result?.raw ?? {}).sort(),
-            trialExpired: req.vpndetection?.result?.raw?.trial_expired ?? null,
+            capped: req.vpndetection?.error?.result?.raw?.cap_reached ?? null,
         });
     });
     const server = await new Promise((resolve) => {
@@ -56,12 +56,16 @@ for (const rung of RUNGS) {
         const call = await serve({ apiKey: keyFor(rung) || undefined });
         const res = await call();
         assert.equal(res.status, 200, 'enrichment alone must never refuse a request');
+        // A free key past its organization's day is a failed lookup: the client raised quota_exceeded, carrying
+        // the basics with cap_reached true, so the request passed with no answer attached.
+        if (rung.tier === 'free' && res.body.error === 'quota_exceeded') {
+            assert.equal(res.body.capped, true, 'the raised error carries the answer with cap_reached true');
+            assert.deepEqual(res.body.members, [], 'a capped lookup attaches no answer');
+            return;
+        }
         assert.equal(res.body.error, null, `lookup failed: ${res.body.error}`);
         assert.equal(res.body.ip, VPN_IP);
-        // Every answer carries is_vpn but a free key's past its organization's full answers for the day,
-        // which says so with trial_expired.
-        assert.equal(res.body.members.includes('is_vpn'), res.body.trialExpired !== true,
-            'is_vpn is served unless trial_expired is true');
+        assert.ok(res.body.members.includes('is_vpn'), 'a full answer carries is_vpn');
     });
 }
 
