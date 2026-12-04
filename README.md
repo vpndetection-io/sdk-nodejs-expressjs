@@ -15,7 +15,7 @@ npm install vpndetection-express
 
 Requires Node.js 22 or newer and Express 4.18 or newer. TypeScript types are included.
 
-Lookups need no API key to try: the free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup, the hosting, CDN and proxy flags and the provider behind each flag among them: create a key in the [console](https://app.vpndetection.io).
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname`, country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup raises `quota_exceeded` until the quota resets, which this middleware treats as [a failed lookup](#when-a-lookup-fails). The Data plan answers every field, the hosting, CDN and proxy flags and the provider behind each flag among them ([pricing](https://vpndetection.io/pricing)).
 
 ```js
 import express from 'express';
@@ -79,7 +79,7 @@ app.use(vpndetection({
 }));
 ```
 
-A client claiming to be a crawler from an address its operator does not vouch for reads `spoofed`, so `blockCondition: { userAgent: { verdict: 'spoofed' } }` refuses a forged crawler. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. It is off by default, and then no agent is sent and the cache keeps one answer per address rather than one per address and agent. A verdict needs a paid plan or a free key's full answers: a served answer without one is reported once under `onMissingField`. The verdict is a paid member, so an app with no key gets no bot pass.
+A client claiming to be a crawler from an address its operator does not vouch for reads `spoofed`, so `blockCondition: { userAgent: { verdict: 'spoofed' } }` refuses a forged crawler. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. It is off by default, and then no agent is sent and the cache keeps one answer per address rather than one per address and agent. A verdict needs a paid plan: a served answer without one is reported once under `onMissingField`. The verdict is a paid member, so an app on a free key gets no bot pass.
 
 ## Where the client address comes from
 
@@ -133,7 +133,7 @@ app.get('/', (req, res) => {
 
 Pass `failClosed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-A key past its organization's allowance is a failed lookup too. The client raises `quota_exceeded` for an answer with `capReached` true, so the request is let through with no `result` and no condition evaluated, `req.vpndetection.error.kind` is `quota_exceeded` with the basics as `error.result`, and `failClosed` refuses it. It is logged at error level, naming `quota_exceeded`, at most once a minute (`onError` takes the message, `console.error` by default).
+A key past its organization's quota is a failed lookup too. The client raises `quota_exceeded`, so the request is let through with no `result` and no condition evaluated, `req.vpndetection.error.kind` is `quota_exceeded`, and `failClosed` refuses it. An answer whose `capReached` is true (none is today) fails the same way, with the answer as `error.result`, and is logged at error level, naming `quota_exceeded`, at most once a minute (`onError` takes the message, `console.error` by default).
 
 ## Cost and latency
 
@@ -155,15 +155,15 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The free plan's basics leave out `isHosting`, `isCdn`, the four proxy flags, the carrier, satellite and service flags, `isBot`, `bot`, `userAgent`, `company` and `abuse`, and the AS's `type`, and of the detail behind each flag they answer only Tor's and relay's. A field your plan does not include is `undefined`, which means "not in your plan" rather than "checked, and no".
+A free key's answers leave out `isHosting`, `isCdn`, the four proxy flags, the carrier, satellite and service flags, `isBot`, `bot`, `userAgent`, `company` and `abuse`, the paid members of `location` such as `location.city`, and the AS's `type`, and of the detail behind each flag they carry only Tor's and relay's. A field your plan does not include is `undefined`, which means "not in your plan" rather than "checked, and no".
 
-`isVpn` and the AS's `type` are absent from the basics too, so a `result` without them reads `undefined`, never `false` or `''`: `result.raw` has them only when the API sent them, and a `blockCondition` on `isVpn` against an answer without it is reported under `onMissingField` and never matches.
+`isVpn` and the AS's `type` read `undefined` when an answer leaves them out, never `false` or `''`: the AS's `type` on a free key's answers, and `isVpn` on any answer that ever lacked it. `result.raw` has them only when the API sent them, and a `blockCondition` on `isVpn` against an answer without it is reported under `onMissingField` and never matches.
 
 ```js
 req.vpndetection.result.isHosting ?? false   // when you only want the flag
 ```
 
-A `blockCondition` naming a member your plan does not serve can never match, so the middleware warns once instead of failing silently. Set `onMissingField: 'throw'` to make it an error. A condition on `isBot` or `asn.type` with no key is one: both are a paid plan's, so it never matches and is reported as missing, `asn.type` by its path.
+A `blockCondition` naming a member your plan does not serve can never match, so the middleware warns once instead of failing silently. Set `onMissingField: 'throw'` to make it an error. A condition on `isBot` or `asn.type` with a free key is one: both are a paid plan's, so it never matches and is reported as missing, `asn.type` by its path.
 
 ## Other Libraries
 
