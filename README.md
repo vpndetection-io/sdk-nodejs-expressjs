@@ -133,7 +133,7 @@ app.get('/', (req, res) => {
 
 Pass `failClosed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-A key past its organization's quota is a failed lookup too. The client raises `quota_exceeded`, so the request is let through with no `result` and no condition evaluated, `req.vpndetection.error.kind` is `quota_exceeded`, and `failClosed` refuses it. An answer whose `capReached` is true (none is today) fails the same way, with the answer as `error.result`, and is logged at error level, naming `quota_exceeded`, at most once a minute (`onError` takes the message, `console.error` by default).
+A key past its organization's quota is a failed lookup too. The client raises `quota_exceeded`, so the request is let through with no `result` and no condition evaluated, `req.vpndetection.error.kind` is `quota_exceeded`, and `failClosed` refuses it. A spent quota is logged at error level, naming `quota_exceeded`, at most once a minute (`onError` takes the message, `console.error` by default). An answer whose `capReached` is true (none is today) fails the same way, with the answer as `error.result`, and shares that log.
 
 ## Cost and latency
 
