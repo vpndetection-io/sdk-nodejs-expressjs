@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.3 are described by their release commits.
 
+## 3.0.1 - 2026-12-05
+
+### Features
+
+- Require vpndetection 6.1.0: ISP proxies, and a spent quota logged once a minute ([`6639e0a`](https://github.com/vpndetection-io/sdk-nodejs-expressjs/commit/6639e0a555604fd9dbd53811dcac4edb65bcbb58))
+- ISP Proxy IP: name is_ispproxy and ispproxy in the README ([`2e6878e`](https://github.com/vpndetection-io/sdk-nodejs-expressjs/commit/2e6878e76bf09e1808cab31bb55f666f8aeb0587))
+- Log a spent quota (429 quota_exceeded) once a minute ([`ef331b8`](https://github.com/vpndetection-io/sdk-nodejs-expressjs/commit/ef331b8aeed430ef90af7273cf0b8c52a29b8f9f))
+
 ## 3.0.0 - 2026-11-29
 
 ### Breaking changes
