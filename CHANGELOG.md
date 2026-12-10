@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.3 are described by their release commits.
 
+## 3.0.2 - 2026-12-10
+
+### Features
+
+- Warn at build of an option it does not read, on vpndetection 6.2.0 ([`530dfeb`](https://github.com/vpndetection-io/sdk-nodejs-expressjs/commit/530dfeb3cbc0fee0c7d09b3451143ef6ee3c69f7))
+
 ## 3.0.1 - 2026-12-05
 
 ### Features
