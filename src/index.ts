@@ -1,4 +1,4 @@
-import { bindSelectors, createCore } from 'vpndetection/middleware';
+import { bindSelectors, createCore, warnUnknownOptions } from 'vpndetection/middleware';
 import type { IpSelector, Lookup, MiddlewareOptions } from 'vpndetection/middleware';
 
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
@@ -39,6 +39,7 @@ export interface Options extends MiddlewareOptions<Request> {
  * (`onError`) at most once a minute, as an answer whose `capReached` is true (none is today) is.
  */
 export function vpndetection(options: Options = {}): RequestHandler {
+    warnUnknownOptions(options, Object.keys(ADAPTER_OPTIONS));
     const core = createCore<Request>(options, defaultIpSelector, selectors.userAgentSelector);
     const onBlocked = options.onBlocked ?? refuse;
     return (req: Request, res: Response, next: NextFunction) => {
@@ -56,6 +57,11 @@ export function vpndetection(options: Options = {}): RequestHandler {
         }, next);
     };
 }
+
+// Typed over the interface, so `tsc` fails once Options gains a key this list lacks.
+const ADAPTER_OPTIONS: Record<Exclude<keyof Options, keyof MiddlewareOptions<Request>>, true> = {
+    onBlocked: true,
+};
 
 const view = (req: Request) => ({
     header: (name: string) => {

@@ -410,6 +410,39 @@ test('a timeout or retry count no lookup can run is refused at construction', ()
     }
 });
 
+// A key it does not read did nothing: a misspelled `blockCondition` blocked nobody without a word.
+test('a key the middleware does not read warns once at construction, naming the options', () => {
+    const warned = [];
+    vpndetection({ blockConditon: { isVpn: true }, onWarn: (message) => warned.push(message) });
+    assert.deepEqual(warned, [
+        'vpndetection: unknown option "blockConditon", which does nothing. The options are allowBots, '
+        + 'apiKey, baseUrl, blockCondition, cache, client, failClosed, ipSelector, onBlocked, onError, '
+        + 'onMissingField, onWarn, retries, skip, timeoutMs.',
+    ]);
+});
+
+test('every option it reads, onBlocked included, warns nothing at construction', () => {
+    const warned = [];
+    vpndetection({
+        client: stubClient().client,
+        apiKey: 'key',
+        baseUrl: 'https://example.test',
+        cache: false,
+        timeoutMs: 1000,
+        retries: 0,
+        ipSelector: () => PUBLIC_IP,
+        blockCondition: { isVpn: true },
+        failClosed: false,
+        allowBots: false,
+        onMissingField: 'warn',
+        skip: () => false,
+        onWarn: (message) => warned.push(message),
+        onError: () => {},
+        onBlocked: (_req, res) => res.status(403).end(),
+    });
+    assert.deepEqual(warned, []);
+});
+
 // Built exactly as the README builds it: the README's `trust proxy`, and an API key
 // from the environment and nothing else. Every other test passes a client, so none
 // could see the middleware fail to start, or send no key, the README's way.

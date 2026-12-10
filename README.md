@@ -151,6 +151,8 @@ app.use(vpndetection({ apiKey: KEY, skip: (req) => req.path.startsWith('/static'
 
 If you already hold a `VPNDetection` client, pass it as `client` and the middleware will share it rather than building a second cache.
 
+An option the middleware does not read, such as `blockConditon` or `block_condition`, does nothing, so it is reported through `onWarn` (`console.warn` by default) when the middleware is built, naming the option it may have meant.
+
 Beyond a few million distinct visitors a day, stop calling the API per request: [download the dataset](https://vpndetection.io/#databases) and look addresses up locally instead.
 
 ## Absent is not false
