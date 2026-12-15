@@ -15,7 +15,7 @@ npm install vpndetection-express
 
 Requires Node.js 22 or newer and Express 4.18 or newer. TypeScript types are included.
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname`, country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup raises `quota_exceeded` until the quota resets, which this middleware treats as [a failed lookup](#when-a-lookup-fails). The Data plan answers every field, the hosting, CDN and proxy flags and the provider behind each flag among them ([pricing](https://vpndetection.io/pricing)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname`, country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup raises `quota_exceeded` until the quota resets, which this middleware treats as [a failed lookup](#when-a-lookup-fails). A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing)): the hosting, CDN and proxy flags and the provider behind each flag among them.
 
 ```js
 import express from 'express';
@@ -52,7 +52,7 @@ blockCondition: { isVpn: true, vpn: { provider: 'nordvpn' } }         // one pro
 blockCondition: { isResproxy: true, resproxy: { hits: { gte: 5 } } }  // a numeric threshold
 blockCondition: { vpn: { confidence: ['high', 'medium'] } }           // any of these
 blockCondition: [{ isTor: true }, { isResproxy: true }]               // a list is OR
-blockCondition: { isBot: true }                                       // a bot, such as a crawler, on a paid plan
+blockCondition: { isBot: true }                                       // a bot, such as a crawler, on a plan that answers it
 ```
 
 Values are matched by equality, strings without regard to case. An array means any-of. `{ gte, gt, lte, lt }` compares numbers, and every bound you give must hold, so two of them are a range. A member the answer holds as a list (`web`, `pubproxy.protocols`, `bittorrent.clients`, `bot.agents`, `bot.categories`) matches when any element does: `{ pubproxy: { protocols: 'socks5' } }` matches a proxy that speaks SOCKS5 among others, and an object term such as `{ web: { port: 443 } }` must match one element in full. Members you set to `false` or `null` are ignored, so a condition states the signals you act on; one that constrains nothing would match every request, and is refused when the middleware is created rather than silently blocking all your traffic.
@@ -79,7 +79,7 @@ app.use(vpndetection({
 }));
 ```
 
-A client claiming to be a crawler from an address its operator does not vouch for reads `spoofed`, so `blockCondition: { userAgent: { verdict: 'spoofed' } }` refuses a forged crawler. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. It is off by default, and then no agent is sent and the cache keeps one answer per address rather than one per address and agent. A verdict needs a paid plan: a served answer without one is reported once under `onMissingField`. The verdict is a paid member, so an app on a free key gets no bot pass.
+A client claiming to be a crawler from an address its operator does not vouch for reads `spoofed`, so `blockCondition: { userAgent: { verdict: 'spoofed' } }` refuses a forged crawler. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. It is off by default, and then no agent is sent and the cache keeps one answer per address rather than one per address and agent. Not every plan answers the verdict ([pricing](https://vpndetection.io/pricing)): on a key whose plan does not, no crawler is let through, and a served answer without one is reported once under `onMissingField`.
 
 ## Where the client address comes from
 
