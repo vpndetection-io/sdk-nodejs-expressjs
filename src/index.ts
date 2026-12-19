@@ -20,9 +20,10 @@ declare global {
 export interface Options extends MiddlewareOptions<Request> {
     /**
      * How a blocked request is answered. Defaults to `403` with a short JSON
-     * body. Whatever you pass must end the response.
+     * body. Whatever you pass must end the response. One that throws, or whose
+     * promise rejects, goes to your error handler through `next`.
      */
-    onBlocked?: (req: Request, res: Response, lookup: Lookup) => void;
+    onBlocked?: (req: Request, res: Response, lookup: Lookup) => unknown;
 }
 
 /**
@@ -43,18 +44,18 @@ export function vpndetection(options: Options = {}): RequestHandler {
     const core = createCore<Request>(options, defaultIpSelector, selectors.userAgentSelector);
     const onBlocked = options.onBlocked ?? refuse;
     return (req: Request, res: Response, next: NextFunction) => {
-        core.evaluate(req).then((lookup) => {
+        core.evaluate(req).then(async (lookup) => {
             if (lookup === undefined) {
                 next();
                 return;
             }
             req.vpndetection = lookup;
             if (lookup.blocked) {
-                onBlocked(req, res, lookup);
+                await onBlocked(req, res, lookup);
                 return;
             }
             next();
-        }, next);
+        }).catch(next);
     };
 }
 
