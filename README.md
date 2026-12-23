@@ -3,171 +3,177 @@
 [![npm](https://img.shields.io/npm/v/vpndetection-express.svg)](https://www.npmjs.com/package/vpndetection-express)
 [![license](https://img.shields.io/npm/l/vpndetection-express.svg)](LICENSE)
 
-The official [Express](https://expressjs.com) middleware for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs) API: it checks each visitor's IP for VPN, Tor and proxy use, and can block them with a 403.
-
-It classifies the visitor behind each request: VPN, residential proxy, Tor, hosting, CDN, relay. It hands the answer to your handlers. Blocking is opt-in.
+Express middleware that looks each visitor up and puts the answer on the request, so a route can refuse Tor or ask a VPN user for more. The answers come from the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs) API, which says whether an address is a VPN, a proxy, Tor, a privacy relay or a server. Nobody is refused until you say so.
 
 ## Getting Started
 
 ```bash
-npm install vpndetection-express
+npm install express vpndetection-express
 ```
 
-Requires Node.js 22 or newer and Express 4.18 or newer. TypeScript types are included.
+It runs on Node.js 22 or newer with Express 4.18 or newer, 5 included, and comes with TypeScript types. The app below reads your key from `VPNDETECTION_API_KEY`, and [a free one](https://app.vpndetection.io/auth/signup?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs) is enough (no card).
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs) and pass it in. A free key returns the core fields on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname`, country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup raises `quota_exceeded` until the quota resets, which this middleware treats as [a failed lookup](#when-a-lookup-fails). A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs)): the hosting, CDN and proxy flags and the provider behind each flag among them.
+Anyone may read the ads on a classifieds site. Where a visitor comes from starts to matter when they post one, so this app looks them up on that route and nowhere else. Save it as `ads.mjs`:
 
 ```js
 import express from 'express';
 import { vpndetection } from 'vpndetection-express';
 
 const app = express();
+app.set('trust proxy', 'loopback'); // nginx runs on this machine
 
-app.set('trust proxy', 'loopback');  // your proxy; see "Where the client address comes from" below
-app.use(vpndetection({ apiKey: process.env.VPNDETECTION_API_KEY }));
+const visitor = vpndetection({ apiKey: process.env.VPNDETECTION_API_KEY });
 
-app.get('/', (req, res) => {
-    const { result } = req.vpndetection;
-    res.send(result.isVpn ? 'Hello, VPN user' : 'Hello');
+function decide(result) {
+    if (!result) return 'record';       // no answer came: post the ad, and have someone read it
+    if (result.isRelay) return 'allow'; // an iPhone on Private Relay, or an office's gateway
+    if (result.isTor) return 'refuse';
+    if (result.isVpn) return 'ask';
+    return 'allow';
+}
+
+app.post('/ads', visitor, (req, res) => {
+    const outcome = decide(req.vpndetection?.result);
+    if (outcome === 'refuse') return res.status(403).json({ error: 'You can read ads over Tor, but not post one.' });
+    if (outcome === 'ask') return res.status(202).json({ next: 'phone-code' });
+    if (outcome === 'record') console.warn('ad not checked:', req.vpndetection?.error?.kind);
+    res.status(201).json({ ad: 'posted', review: outcome === 'record' });
 });
+
+app.listen(3000);
 ```
 
-By default nothing is blocked. Every request gets a `req.vpndetection` and your own code decides what to do with it, since whether a VPN visitor is a problem depends on what they're doing.
+Start it with `node ads.mjs`. The app believes a proxy on this machine, so from this machine you can be anyone. Here is somebody on ExpressVPN, in Istanbul:
 
-## Blocking
+```bash
+curl -X POST -H 'X-Forwarded-For: 168.222.67.123' http://localhost:3000/ads
+```
 
-Pass a `blockCondition` and a matching request is answered with `403` and never reaches your handlers.
+```json
+{"next":"phone-code"}
+```
+
+Send `23.129.64.131`, a Tor node, for the `403`, and `104.28.67.253`, iCloud Private Relay in South Korea, to see the ad posted.
+
+`decide` begins with the visitor nobody could check, because a failed lookup leaves no `result`. A handler that reads `req.vpndetection.result.isVpn` directly runs fine for months, and then your quota runs out and it throws at everyone.
+
+## Tell Express about your proxy first
+
+The middleware asks about `req.ip`. To Express that is whoever opened the connection, unless `trust proxy` names machines that may speak for somebody else. Forget it behind nginx and each of your visitors is nginx. Nobody is ever on a VPN, and all you see is this line, once, in the log:
+
+```text
+[vpndetection] resolved the client address as 127.0.0.1, which is not a public address. [...]
+```
+
+On your laptop that's as it should be. In production it means one of these is missing:
+
+| What visitors come through | What to set |
+| --- | --- |
+| nginx or Caddy on the same machine | `app.set('trust proxy', 'loopback')` |
+| A load balancer | `app.set('trust proxy', '10.0.0.0/8')`, with the subnet yours is in |
+| A CDN, with no way around it | `ipSelector: headerIpSelector('CF-Connecting-IP')`, imported from this package, with the header your CDN writes |
+| Nothing, they reach Node.js directly | Nothing, `req.ip` is right |
+
+nginx also has to be told to pass the visitor on, with `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. Leave it out and the header arrives exactly as the visitor sent it.
+
+A proxy with a public address doesn't even get you the line in the log. Every visitor is then that one server, and a rule against servers refuses them all.
+
+**Name the proxy, and don't set `true` or a number.** With `true` you get the first entry of `X-Forwarded-For`, which is whatever the visitor put there, since most proxies add theirs to the end. A number trusts anyone who finds a way to the app past your proxy. So does a CDN's header, which is why that way has to be closed first.
+
+`ipSelector` can also be a function of yours, from a request to an address, or `xffIpSelector({ depth: 1 })`, which counts the entries of `X-Forwarded-For` from the right. What each CDN and load balancer does to that header is in [the visitor's address](https://docs.vpndetection.io/get-started/visitor-address?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs).
+
+## Refuse before a route runs
+
+Where you make no exceptions, leave the refusing to the middleware:
 
 ```js
-app.use(vpndetection({
+app.use(['/ads', '/messages'], vpndetection({
     apiKey: process.env.VPNDETECTION_API_KEY,
-    blockCondition: { isVpn: true },
+    blockCondition: { isTor: true },
+    onBlocked: (req, res) => res.status(403).send('This part of the site is closed to Tor.'),
 }));
 ```
 
-A condition is written in the shape of a result, and only the members you name are considered. That lets it reach the evidence, not just the flags:
+`onBlocked` answers in place of your route, so it has to end the response. One that only writes to a log leaves the browser waiting. If it throws, the error goes to your error handler. Without `onBlocked`, the visitor gets a `403` and `{"error":"access denied"}`.
+
+A condition has the shape of an answer. Everything inside one has to match, and in a list of them, one is enough:
 
 ```js
-blockCondition: { isVpn: true, vpn: { provider: 'nordvpn' } }         // one provider
-blockCondition: { isResproxy: true, resproxy: { hits: { gte: 5 } } }  // a numeric threshold
-blockCondition: { vpn: { confidence: ['high', 'medium'] } }           // any of these
-blockCondition: [{ isTor: true }, { isResproxy: true }]               // a list is OR
-blockCondition: { isBot: true }                                       // a bot, such as a crawler, on a plan that answers it
+blockCondition: [{ isTor: true }, { isVpn: true }]
+blockCondition: { isVpn: true, asn: { asn: [9009, 212238] } }     // a VPN, on either of these networks
+blockCondition: { ispproxy: { confidence: ['medium', 'high'] } }  // an ISP proxy, if we're fairly sure
 ```
 
-Values are matched by equality, strings without regard to case. An array means any-of. `{ gte, gt, lte, lt }` compares numbers, and every bound you give must hold, so two of them are a range. A member the answer holds as a list (`web`, `pubproxy.protocols`, `bittorrent.clients`, `bot.agents`, `bot.categories`) matches when any element does: `{ pubproxy: { protocols: 'socks5' } }` matches a proxy that speaks SOCKS5 among others, and an object term such as `{ web: { port: 443 } }` must match one element in full. Members you set to `false` or `null` are ignored, so a condition states the signals you act on; one that constrains nothing would match every request, and is refused when the middleware is created rather than silently blocking all your traffic.
+"Unless" can't be written, because `false` is ignored. `{ isHosting: true, isRelay: false }` refuses every server, and with them the iPhone users whose relay runs on one. An exception belongs in the route, where `decide` has it.
 
-Replace the refusal with `onBlocked`:
+The last one takes [a plan that answers `ispproxy`](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs). On any other plan it matches nobody. When a flag or a whole object is missing like that, you get one warning. When it's a detail inside an object, such as `location.city` or `vpn.confidence`, you get none, and everyone walks in. [What a block condition can say](https://docs.vpndetection.io/get-started/web-apps?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs#what-a-block-condition-can-say) has the rest.
+
+## Mount it late, and on few routes
+
+An address costs one lookup when it first shows up, and none for the next hour. The visitor waits while that runs, up to 2.5 seconds, and it isn't tried twice. Express goes through what you mount in order, so in `ads.mjs`, whatever needs no check goes above the rest:
+
+```js
+app.use(express.static('public')); // a logo needs no lookup
+
+app.post('/messages', visitor, sendMessage);
+app.use('/account', visitor, account); // any method, and every path below /account
+```
+
+On the whole app, `app.use(visitor)` also looks up everyone who asks for a page you don't have, and scanners ask for those all night.
+
+All these routes share one `visitor`, and so one cache. If two of them need different conditions, call `vpndetection()` twice and hand both the same [`VPNDetection` client](https://docs.vpndetection.io/integrations/nodejs?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs), as `client`.
+
+`skip: (req) => req.method === 'GET'` leaves requests out by what they are. (Under a mounted path, Express cuts that path off `req.path`, so compare `req.originalUrl`.) A skipped request has no `req.vpndetection`, which is why TypeScript makes you write the `?.`.
+
+With millions of different visitors a day, look them up in [a file on your own disk](https://docs.vpndetection.io/get-started/api-or-database?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs) instead.
+
+## When no answer comes
+
+The visitor goes through, whatever the condition says, and `req.vpndetection.error.kind` has the reason. **The middleware logs only one of those reasons**, `quota_exceeded`, at most once a minute. After a revoked key (`unauthorized`) or a timeout (`network`) your log is as empty as on a good day, so write the kind down yourself, as `ads.mjs` does.
+
+`failClosed: true` turns visitors away until answers come back. With a mistyped key that is everybody except you on your laptop, whose private address needs no lookup, so read [the go-live checklist](https://docs.vpndetection.io/get-started/production?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs) before you set it.
+
+## Refuse bots, but not Googlebot
 
 ```js
 app.use(vpndetection({
     apiKey: process.env.VPNDETECTION_API_KEY,
-    blockCondition: { isVpn: true },
-    onBlocked: (req, res) => res.status(403).render('no-vpn'),
-}));
-```
-
-## Let a verified crawler through
-
-`allowBots` sends a request's own `User-Agent` with its lookup when it names a crawler, and a request whose answer's `userAgent.verdict` is `verified`, a crawler its operator vouches for such as Googlebot from Google's addresses, is never blocked, whatever `blockCondition` matches. The answer is still on `req.vpndetection`:
-
-```js
-app.use(vpndetection({
-    apiKey: process.env.VPNDETECTION_API_KEY,
-    blockCondition: { isBot: true },
     allowBots: true,
+    blockCondition: [{ isBot: true }, { userAgent: { verdict: 'spoofed' } }],
 }));
 ```
 
-A client claiming to be a crawler from an address its operator does not vouch for reads `spoofed`, so `blockCondition: { userAgent: { verdict: 'spoofed' } }` refuses a forged crawler. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. It is off by default, and then no agent is sent and the cache keeps one answer per address rather than one per address and agent. Not every plan answers the verdict ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs)): on a key whose plan does not, no crawler is let through, and a served answer without one is reported once under `onMissingField`.
+With `allowBots`, a visitor who claims to be a crawler has the claim checked against the address. If it holds, no condition can refuse them, and that goes for Stripe's webhooks as much as for Googlebot. The second condition is for the ones who made the claim up. This takes a paid plan that answers the verdict; on any other, no crawler gets past a condition. One address gets four such claims checked an hour, so making up a new name for every request doesn't eat your quota.
 
-## Where the client address comes from
+## Options
 
-Get this setting right, or none of the above works.
+| Option | Default | What it does |
+| --- | --- | --- |
+| `apiKey` | none | Your key |
+| `client` | a new one | A `VPNDetection` client you already have, used with its own key and cache |
+| `ipSelector` | `req.ip` | Finds the visitor's address |
+| `blockCondition` | none | Who is refused before the route, one condition or a list |
+| `onBlocked` | a `403` in JSON | Answers the ones refused: `(req, res, lookup)` |
+| `skip` | none | Leaves a request alone when it returns `true` |
+| `allowBots` | `false` | Lets a proven crawler past the condition |
+| `failClosed` | `false` | Refuses when there's no answer |
+| `timeoutMs` | `2500` | The longest a visitor waits for one lookup |
+| `retries` | `0` | Further tries, each as long again |
+| `cache` | 10,000 addresses, an hour | `{ max, ttlMs }`, or `false` for none |
+| `baseUrl` | our API | Asks a server of yours instead, to rehearse a failure |
+| `onMissingField` | `'warn'` | What to do about a condition on a field your plan lacks. `'throw'` fails the request with your app's `500`, so keep it for tests. `'ignore'` keeps quiet |
+| `onWarn`, `onError` | `console.warn`, `console.error` | Take each message, for your own logger |
 
-By default the middleware uses `req.ip`, which is Express's own accessor. **Express resolves `req.ip` to the socket peer unless you set `trust proxy`.** So if your app sits behind nginx, a load balancer, or a CDN and you have not set it, every visitor arrives wearing your proxy's address, and that is the address that gets checked: VPN visitors pass unnoticed, and if it is a hosting address, a hosting rule blocks everyone. nginx on the same machine is `127.0.0.1` and a load balancer usually has a private address, which the middleware answers locally without a lookup, flagging nobody and logging a warning.
+A misspelled option does nothing, so a warning names it when the app starts. A condition with nothing left in it, `{}` or `{ isVpn: false }`, would refuse everybody, so with one of those the app doesn't start.
 
-If you are behind a proxy you control, setting Express's own option to that proxy's address is the right fix and everything else here follows from it:
+## When a field is missing
 
-```js
-app.set('trust proxy', 'loopback');    // a proxy on the same machine
-app.set('trust proxy', '10.0.0.0/8');  // or your load balancer's subnet
-```
-
-Name your proxies rather than setting `true`. With `true`, `req.ip` is the left-most `X-Forwarded-For` entry, and the visitor writes that one: nginx, AWS's Application Load Balancer and Cloudflare all append to the header rather than replace it, so a visitor on a VPN who sends `X-Forwarded-For: 1.1.1.1` is looked up as `1.1.1.1`. A hop count such as `1` is no better, because it believes whoever connects to the app directly. Keep `true` only behind an edge you control that overwrites `X-Forwarded-For`.
-
-For an edge that writes the address into its own header, name the header:
-
-```js
-import { headerIpSelector } from 'vpndetection-express';
-
-app.use(vpndetection({
-    apiKey: process.env.VPNDETECTION_API_KEY,
-    ipSelector: headerIpSelector('CF-Connecting-IP'),  // or True-Client-IP, or your own
-}));
-```
-
-That header is read from every connection, whatever your proxy settings, so name it only when your edge is the one way in: let only its published address ranges reach the app, or have your own proxy drop the header from every other connection. Otherwise a visitor who reaches the app directly picks the address that gets looked up.
-
-`xffIpSelector()` reads `X-Forwarded-For` directly. The left-most entry is whatever the caller sent, since proxies append to that header, so trust it only when an edge you control overwrites it. If you know how many proxies sit in front, count from the right instead: `xffIpSelector({ depth: 1 })` is the address your nearest proxy saw.
-
-Anything else, pass your own function. It receives the Express request and returns an address:
+`undefined` means your plan doesn't answer that field, so nobody looked, while `false` means we looked and it isn't so. An `if` can't tell the two apart, so [know which fields you have](https://docs.vpndetection.io/get-started/plans-and-fields?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs#a-missing-field-is-not-false).
 
 ```js
-ipSelector: (req) => req.headers['x-real-ip'] ?? req.ip,
+result.isHosting === true   // a server
+result.isHosting === false  // checked, and not a server
 ```
-
-If the address resolves to a private one, the middleware says so once on `console.warn`. That is expected on localhost and is the signal to fix your configuration anywhere else.
-
-## When a lookup fails
-
-The request is let through, and the reason is recorded on `req.vpndetection.error`. Our outage should not become yours, so a network failure, an exhausted quota or a rejected key all fail open.
-
-```js
-app.get('/', (req, res) => {
-    const { result, error } = req.vpndetection;
-    if (error) {
-        req.log.warn({ kind: error.kind }, 'vpndetection unavailable');
-    }
-    res.send(result?.isVpn ? 'Hello, VPN user' : 'Hello');
-});
-```
-
-Pass `failClosed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
-
-A key past its organization's quota is a failed lookup too. The client raises `quota_exceeded`, so the request is let through with no `result` and no condition evaluated, `req.vpndetection.error.kind` is `quota_exceeded`, and `failClosed` refuses it. A spent quota is logged at error level, naming `quota_exceeded`, at most once a minute (`onError` takes the message, `console.error` by default). An answer whose `capReached` is true (none is today) fails the same way, with the answer as `error.result`, and shares that log.
-
-## Cost and latency
-
-Answers are cached per middleware for an hour, so a returning visitor costs nothing, and private addresses never leave the process. A cache miss is one request to our API, bounded at 2500 ms by default and not retried: on a request path, failing open fast beats holding a visitor while we retry. Both are adjustable, along with the cache itself:
-
-```js
-vpndetection({ apiKey: KEY, timeoutMs: 1000, retries: 1, cache: { max: 50000, ttlMs: 600000 } })
-```
-
-Mount it on the routes that matter rather than the whole app, or skip what you do not care about:
-
-```js
-app.use(vpndetection({ apiKey: KEY, skip: (req) => req.path.startsWith('/static') }));
-```
-
-If you already hold a `VPNDetection` client, pass it as `client` and the middleware will share it rather than building a second cache.
-
-An option the middleware does not read, such as `blockConditon` or `block_condition`, does nothing, so it is reported through `onWarn` (`console.warn` by default) when the middleware is built, naming the option it may have meant.
-
-Beyond a few million distinct visitors a day, stop calling the API per request: [download the dataset](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs#databases) and look addresses up locally instead.
-
-## Absent is not false
-
-A free key's answers leave out `isHosting`, `isCdn`, the five proxy flags (`isIspproxy` among them), the carrier, satellite and service flags, `isBot`, `bot`, `userAgent`, `company` and `abuse`, the paid members of `location` such as `location.city`, and the AS's `type`, and of the detail behind each flag, `ispproxy` included, they carry only Tor's and relay's. A field your plan does not include is `undefined`, which means "not in your plan" rather than "checked, and no".
-
-`isVpn` and the AS's `type` read `undefined` when an answer leaves them out, never `false` or `''`: the AS's `type` on a free key's answers, and `isVpn` on any answer that ever lacked it. `result.raw` has them only when the API sent them, and a `blockCondition` on `isVpn` against an answer without it is reported under `onMissingField` and never matches.
-
-```js
-req.vpndetection.result.isHosting ?? false   // when you only want the flag
-```
-
-A `blockCondition` naming a member your plan does not serve can never match, so the middleware warns once instead of failing silently. Set `onMissingField: 'throw'` to make it an error. A condition on `isBot` or `asn.type` with a free key is one: both are a paid plan's, so it never matches and is reported as missing, `asn.type` by its path.
 
 ## Other Libraries
 

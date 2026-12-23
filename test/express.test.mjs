@@ -474,21 +474,22 @@ test('builds as the README does, with the key set and unset', async () => {
 
             const app = express();
             app.set('trust proxy', 'loopback');
-            app.use(vpndetection({ apiKey: process.env.VPNDETECTION_API_KEY }));
-            app.get('/', (req, res) => {
-                const { result } = req.vpndetection;
-                res.send(result.isVpn ? 'Hello, VPN user' : 'Hello');
+            const visitor = vpndetection({ apiKey: process.env.VPNDETECTION_API_KEY });
+            app.post('/ads', visitor, (req, res) => {
+                const result = req.vpndetection?.result;
+                if (result?.isVpn) return res.status(202).json({ next: 'phone-code' });
+                res.status(201).json({ ad: 'posted', review: !result });
             });
             const server = await new Promise((resolve) => {
                 const s = app.listen(0, '127.0.0.1', () => resolve(s));
             });
             servers.push(server);
 
-            const res = await realFetch(`http://127.0.0.1:${server.address().port}/`, {
-                headers: { 'x-forwarded-for': PUBLIC_IP },
+            const res = await realFetch(`http://127.0.0.1:${server.address().port}/ads`, {
+                method: 'POST', headers: { 'x-forwarded-for': PUBLIC_IP },
             });
-            assert.equal(res.status, 200, `key ${key}`);
-            assert.equal(await res.text(), 'Hello, VPN user', `key ${key}`);
+            assert.equal(res.status, 202, `key ${key}`);
+            assert.deepEqual(await res.json(), { next: 'phone-code' }, `key ${key}`);
             assert.deepEqual(sent, [{
                 path: `/${PUBLIC_IP}`, auth: key === undefined ? null : `Bearer ${key}`,
                 agent: `vpndetection-nodejs/${BASE_VERSION}`,
