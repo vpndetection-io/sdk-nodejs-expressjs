@@ -477,7 +477,9 @@ test('builds as the README does, with the key set and unset', async () => {
             const visitor = vpndetection({ apiKey: process.env.VPNDETECTION_API_KEY });
             app.post('/ads', visitor, (req, res) => {
                 const result = req.vpndetection?.result;
-                if (result?.isVpn) return res.status(202).json({ next: 'phone-code' });
+                if (result?.isVpn) {
+                    return res.status(202).json({ next: 'phone-code' });
+                }
                 res.status(201).json({ ad: 'posted', review: !result });
             });
             const server = await new Promise((resolve) => {
