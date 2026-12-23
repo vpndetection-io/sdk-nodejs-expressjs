@@ -121,7 +121,7 @@ app.use('/account', visitor, account); // any method, and every path below /acco
 
 On the whole app, `app.use(visitor)` also looks up everyone who asks for a page you don't have, and scanners ask for those all night.
 
-All these routes share one `visitor`, and so one cache. If two of them need different conditions, call `vpndetection()` twice and hand both the same [`VPNDetection` client](https://docs.vpndetection.io/integrations/nodejs?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs), as `client`.
+All these routes share one `visitor`, and so one cache. If two of them need different conditions, call `vpndetection()` twice and hand both the same [`VPNDetection` client](https://docs.vpndetection.io/sdks/nodejs?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs), as `client`.
 
 `skip: (req) => req.method === 'GET'` leaves requests out by what they are. (Under a mounted path, Express cuts that path off `req.path`, so compare `req.originalUrl`.) A skipped request has no `req.vpndetection`, which is why TypeScript makes you write the `?.`.
 
