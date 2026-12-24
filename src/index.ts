@@ -55,7 +55,10 @@ export function vpndetection(options: Options = {}): RequestHandler {
                 return;
             }
             next();
-        }).catch(next);
+        }).catch((err: unknown) => {
+            // next reads nothing, 'route' and 'router' as "carry on", which would run the route being refused.
+            next(!err || err === 'route' || err === 'router' ? new Error(`rejected with ${String(err)}`) : err);
+        });
     };
 }
 

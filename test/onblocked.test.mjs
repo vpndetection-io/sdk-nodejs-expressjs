@@ -72,3 +72,13 @@ test('an onBlocked that answers still refuses the request, and one that is async
     });
     assert.deepEqual(later, { status: 403, text: 'blocked later' });
 });
+
+// Express reads no value, 'route' and 'router' passed to next as "carry on", which would run the route the
+// visitor was being refused.
+test('an onBlocked that rejects with nothing, or with a word next reads, still refuses the request', async () => {
+    for (const reason of [undefined, null, '', 'route', 'router']) {
+        const res = await get(() => Promise.reject(reason));
+        assert.equal(res.status, 500, `${JSON.stringify(reason)}: ${res.text}`);
+        assert.match(res.text, /^handled: /);
+    }
+});
