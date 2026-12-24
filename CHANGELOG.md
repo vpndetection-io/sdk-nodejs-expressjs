@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.3 are described by their release commits.
 
+## 3.0.6 - 2026-12-24
+
+### Features
+
+- Require vpndetection 6.3.0: failed lookups are logged, long User-Agents are cut, and Node resolution finds the types ([`268a895`](https://github.com/vpndetection-io/sdk-nodejs-expressjs/commit/268a8951ebf3f89b7ca1cf388404bceba4f2b6e4))
+
+### Fixes
+
+- Refuse a request whose onBlocked rejects with no error, or with 'route' or 'router' ([`1f7a8e4`](https://github.com/vpndetection-io/sdk-nodejs-expressjs/commit/1f7a8e49a843ba80cc26db3c2585b60638b18e81))
+
 ## 3.0.5 - 2026-12-23
 
 ### Fixes
