@@ -413,7 +413,7 @@ test('a timeout or retry count no lookup can run is refused at construction', ()
 // A key it does not read did nothing: a misspelled `blockCondition` blocked nobody without a word.
 test('a key the middleware does not read warns once at construction, naming the options', () => {
     const warned = [];
-    vpndetection({ blockConditon: { isVpn: true }, onWarn: (message) => warned.push(message) });
+    vpndetection({ apiKey: 'key', blockConditon: { isVpn: true }, onWarn: (message) => warned.push(message) });
     assert.deepEqual(warned, [
         'vpndetection: unknown option "blockConditon", which does nothing. The options are allowBots, '
         + 'apiKey, baseUrl, blockCondition, cache, client, failClosed, ipSelector, onBlocked, onError, '
