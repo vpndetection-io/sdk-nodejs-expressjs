@@ -106,7 +106,7 @@ blockCondition: { ispproxy: { confidence: ['medium', 'high'] } }  // an ISP prox
 
 "Unless" can't be written, because `false` is ignored. `{ isHosting: true, isRelay: false }` refuses every server, and with them the iPhone users whose relay runs on one. An exception belongs in the route, where `decide` has it.
 
-The last one takes [a plan that answers `ispproxy`](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs). On any other plan it matches nobody. When a flag or a whole object is missing like that, you get one warning. When it's a detail inside an object, such as `location.city` or `vpn.confidence`, you get none, and everyone walks in. [What a block condition can say](https://docs.vpndetection.io/get-started/web-apps?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs#what-a-block-condition-can-say) has the rest.
+The last one takes [a plan that answers `ispproxy`](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs). On any other plan it matches nobody. When a flag, a whole object or a detail inside one, such as `location.city` or `vpn.confidence`, is missing like that, you get one warning that names it. [What a block condition can say](https://docs.vpndetection.io/get-started/web-apps?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs#what-a-block-condition-can-say) has the rest.
 
 ## Mount it late, and on few routes
 
@@ -129,7 +129,7 @@ With millions of different visitors a day, look them up in [a file on your own d
 
 ## When no answer comes
 
-The visitor goes through, whatever the condition says, and `req.vpndetection.error.kind` has the reason. **The middleware logs only one of those reasons**, `quota_exceeded`, at most once a minute. After a revoked key (`unauthorized`) or a timeout (`network`) your log is as empty as on a good day, so write the kind down yourself, as `ads.mjs` does.
+The visitor goes through, whatever the condition says, and `req.vpndetection.error.kind` has the reason. The log says so too, at most once a minute: as an error for a used-up quota (`quota_exceeded`) or a refused key (`unauthorized`, `forbidden`), and as a warning for a timeout (`network`), a server error or a rate limit. A `bad_request` isn't logged, since a visitor can cause one. With no `apiKey` and no `client`, a warning says so when the app starts.
 
 `failClosed: true` turns visitors away until answers come back. With a mistyped key that is everybody except you on your laptop, whose private address needs no lookup, so read [the go-live checklist](https://docs.vpndetection.io/get-started/production?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs) before you set it.
 
