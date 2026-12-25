@@ -143,7 +143,7 @@ app.use(vpndetection({
 }));
 ```
 
-With `allowBots`, a visitor who claims to be a crawler has the claim checked against the address. If it holds, no condition can refuse them, and that goes for Stripe's webhooks as much as for Googlebot. The second condition is for the ones who made the claim up. This takes a paid plan that answers the verdict; on any other, no crawler gets past a condition. One address gets four such claims checked an hour, so making up a new name for every request doesn't eat your quota. A fifth isn't checked, so the second condition can't refuse it.
+With `allowBots`, a visitor who claims to be a crawler has the claim checked against the address. If it holds, no condition can refuse them, and that goes for Stripe's webhooks as much as for Googlebot. The second condition is for the ones who made the claim up. This takes a paid plan that answers the verdict; on any other, no crawler gets past a condition. One address gets four such claims checked an hour, so making up a new name for every request doesn't eat your quota. A fifth isn't checked, so the second condition can't refuse it. `req.vpndetection.agentWithheld` is then `true`, so your own code can tell that apart from a plan without the verdict.
 
 ## Options
 
