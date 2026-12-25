@@ -403,6 +403,33 @@ test('a condition that constrains nothing is refused at construction', () => {
 });
 
 // Through vpndetection 5.19.0 each was taken, and every request then passed as a failed lookup.
+// Such an entry passed any answer, so a rule put together from optional settings refused every visitor.
+test('a condition list with an entry that names nothing is refused at construction', () => {
+    for (const blockCondition of [[{ isVpn: true }, { isTor: false }], [{ isVpn: true }, {}]]) {
+        assert.throws(() => vpndetection({ apiKey: 'k', blockCondition: blockCondition }),
+            /blockCondition\[1\] constrains nothing/);
+    }
+});
+
+test('an onWarn that throws does not stop the app on a misspelled option', (t) => {
+    t.mock.method(console, 'error', () => {});
+    const onWarn = () => {
+        throw new TypeError('this is undefined');
+    };
+    assert.equal(typeof vpndetection({ apiKey: 'k', blockConditon: { isVpn: true }, onWarn: onWarn }), 'function');
+});
+
+// The address is a path of its own on the API, where `myip` answers for the server's own address.
+test('text that is no address is never sent, and the visitor passes unchecked', async () => {
+    const { client, asked } = stubClient();
+    const call = await serve((app) => app.use(vpndetection({
+        client: client, blockCondition: { isVpn: true }, ipSelector: headerIpSelector('x-real-ip'),
+    })));
+    const answer = await call({ 'x-real-ip': 'myip' });
+    assert.deepEqual([answer.status, answer.body.error], [200, 'bad_request']);
+    assert.deepEqual(asked, []);
+});
+
 test('a timeout or retry count no lookup can run is refused at construction', () => {
     for (const options of [{ timeoutMs: 0 }, { timeoutMs: NaN }, { retries: -1 }, { retries: 1.5 }]) {
         assert.throws(() => vpndetection({ blockCondition: { isVpn: true }, ...options }),
