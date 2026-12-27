@@ -129,7 +129,7 @@ With millions of different visitors a day, look them up in [a file on your own d
 
 ## When no answer comes
 
-The visitor goes through, whatever the condition says, and `req.vpndetection.error.kind` has the reason. The log says so too, at most once a minute: as an error for a used-up quota (`quota_exceeded`) or a refused key (`unauthorized`, `forbidden`), and as a warning for a timeout (`network`), a server error or a rate limit. A `bad_request` isn't logged, since a visitor can cause one. With no `apiKey` and no `client`, a warning says so when the app starts.
+The visitor goes through, whatever the condition says, and `req.vpndetection.error.kind` has the reason. The log says so too, at most once a minute: as an error for a used-up quota (`quota_exceeded`) or a refused key (`unauthorized`, `forbidden`), and as a warning for a timeout (`network`), a server error or a rate limit. A `bad_request` isn't logged, since a visitor can cause one, except a 404: your `baseUrl` is wrong then, and it's logged as an error. With no `apiKey` and no `client`, a warning says so when the app starts.
 
 `failClosed: true` turns visitors away until answers come back. With a mistyped key that is everybody except you on your laptop, whose private address needs no lookup, so read [the go-live checklist](https://docs.vpndetection.io/get-started/production?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-expressjs) before you set it.
 
