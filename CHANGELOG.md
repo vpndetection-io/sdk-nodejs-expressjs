@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.3 are described by their release commits.
 
+## 3.0.10 - 2026-12-28
+
+### Features
+
+- Require vpndetection 6.5.0: a proxy says how it matched, a rejecting onWarn or onError no longer ends the process, and allowBots knows five more crawlers ([`85090d9`](https://github.com/vpndetection-io/sdk-nodejs-expressjs/commit/85090d9df1989d39e72e521691cbadc6653b4fe4))
+
 ## 3.0.9 - 2026-12-27
 
 ### Fixes
