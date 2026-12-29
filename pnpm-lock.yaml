@@ -167,8 +167,8 @@ importers:
   .:
     dependencies:
       vpndetection:
-        specifier: ^6.5.0
-        version: 6.5.0
+        specifier: ^6.5.1
+        version: 6.5.1
     devDependencies:
       '@mslmio/eslint-config':
         specifier: ^2.7.0
@@ -887,8 +887,8 @@ packages:
     resolution: {integrity: sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg==}
     engines: {node: '>= 0.8'}
 
-  vpndetection@6.5.0:
-    resolution: {integrity: sha512-KWezar3bFDWcRUICjXbTv3AnEM/LaHpchZAvetWjkQS5awa4kCtNaKVJ7Z5HptM42qKkqP2MUsETg1o+/M1JCg==}
+  vpndetection@6.5.1:
+    resolution: {integrity: sha512-C4m9seAP6WI/MbKpYqYjG9pBvI6hcwMuAkC5sq7TeUJ/agE+YPAwsdzRctNDqpf3sR/5gRO8h+SHFw1VC1qqng==}
     engines: {node: '>=22'}
 
   which@2.0.2:
@@ -1678,7 +1678,7 @@ snapshots:
 
   vary@1.1.2: {}
 
-  vpndetection@6.5.0:
+  vpndetection@6.5.1:
     dependencies:
       lru-cache: 11.5.2
       p-limit: 6.2.0

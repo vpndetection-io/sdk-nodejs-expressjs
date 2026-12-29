@@ -663,3 +663,14 @@ test('a bogon peer sending a crawler agent is no plan gap, whether onMissingFiel
     assert.deepEqual(sent, [], 'a bogon never reaches the API');
     assert.deepEqual(problems, []);
 });
+
+// Some proxies write a visitor's address with its port, which `trust proxy` hands on as `req.ip`.
+test('an address written with its port is checked, and refused', async () => {
+    const { client, asked } = stubClient();
+    const call = await serve((app) => {
+        app.set('trust proxy', true);
+        app.use(vpndetection({ client: client, blockCondition: { isVpn: true } }));
+    });
+    assert.equal((await call({ 'x-forwarded-for': `${PUBLIC_IP}:51234` })).status, 403);
+    assert.deepEqual(asked, [PUBLIC_IP]);
+});
