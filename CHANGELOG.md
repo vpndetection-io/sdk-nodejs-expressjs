@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.3 are described by their release commits.
 
+## 3.0.11 - 2026-12-29
+
+### Fixes
+
+- Require vpndetection 6.5.1: an address written with its port is checked, an async skip is obeyed, a base URL with an @ past its host is refused, and allowBots knows three more crawlers ([`4a35325`](https://github.com/vpndetection-io/sdk-nodejs-expressjs/commit/4a35325a4e700b191185acecae4bb69069889f55))
+
 ## 3.0.10 - 2026-12-28
 
 ### Features
